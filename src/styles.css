@@ -223,6 +223,48 @@ select:focus-visible {
   animation: spin 0.9s linear infinite;
 }
 
+.spinner.small {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+  flex: none;
+}
+
+.loading-meta-box {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-align: left;
+}
+
+.loading-meta-box > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.no-duration-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.no-duration-box p {
+  margin: 0;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -500,6 +542,18 @@ select:focus-visible {
   margin-bottom: 12px;
 }
 
+.progress-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.progress-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .slider-head h3,
 .export-panel h3,
 .done-box h3 {
@@ -746,6 +800,13 @@ select:focus-visible {
   color: var(--muted);
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+
+.export-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 

@@ -34,29 +34,33 @@ export class ServerClient {
     }
   }
 
-  async metadata(url: string): Promise<VideoMeta> {
-    const resp = await fetch(`${this.base}/api/metadata?url=${encodeURIComponent(url)}`);
-    if (!resp.ok) await parseError(resp);
-    return resp.json();
-  }
-
-  async probeLocal(path: string): Promise<VideoMeta> {
-    const resp = await fetch(`${this.base}/api/local/probe`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
+  async metadata(url: string, signal?: AbortSignal): Promise<VideoMeta> {
+    const resp = await fetch(`${this.base}/api/metadata?url=${encodeURIComponent(url)}`, {
+      signal,
     });
     if (!resp.ok) await parseError(resp);
     return resp.json();
   }
 
-  async uploadLocal(file: File): Promise<VideoMeta> {
+  async probeLocal(path: string, signal?: AbortSignal): Promise<VideoMeta> {
+    const resp = await fetch(`${this.base}/api/local/probe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+      signal,
+    });
+    if (!resp.ok) await parseError(resp);
+    return resp.json();
+  }
+
+  async uploadLocal(file: File, signal?: AbortSignal): Promise<VideoMeta> {
     const resp = await fetch(
       `${this.base}/api/local/upload?filename=${encodeURIComponent(file.name)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: file,
+        signal,
       },
     );
     if (!resp.ok) await parseError(resp);

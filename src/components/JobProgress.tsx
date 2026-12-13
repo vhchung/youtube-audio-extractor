@@ -3,6 +3,7 @@ import type { JobState } from "../types";
 interface Props {
   job: JobState;
   onCancel: () => void;
+  onRestart: () => void;
 }
 
 const STAGE_LABEL: Record<string, string> = {
@@ -13,7 +14,7 @@ const STAGE_LABEL: Record<string, string> = {
 };
 
 /** Thanh tiến trình cho job đang chạy. */
-export default function JobProgress({ job, onCancel }: Props) {
+export default function JobProgress({ job, onCancel, onRestart }: Props) {
   const pct = Math.round(job.progress * 100);
   const label = STAGE_LABEL[job.stage] ?? "Đang xử lý";
 
@@ -24,9 +25,14 @@ export default function JobProgress({ job, onCancel }: Props) {
           {job.status === "queued" ? "Đang chờ..." : label}
           <span className="pct">{pct}%</span>
         </span>
-        <button className="btn ghost danger" onClick={onCancel}>
-          Hủy
-        </button>
+        <div className="progress-actions">
+          <button type="button" className="btn ghost" onClick={onRestart}>
+            ← Chọn lại nguồn
+          </button>
+          <button type="button" className="btn ghost danger" onClick={onCancel}>
+            Hủy
+          </button>
+        </div>
       </div>
       <div className="progress-bar">
         <div className="progress-fill" style={{ width: `${pct}%` }} />

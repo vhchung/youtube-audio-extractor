@@ -8,6 +8,7 @@ interface Props {
   end: number;
   disabled?: boolean;
   onExport: (format: AudioFormat, quality: string, voiceOnly: boolean) => void;
+  onRestart?: () => void;
 }
 
 const FORMATS: { value: AudioFormat; label: string; note: string }[] = [
@@ -32,7 +33,7 @@ function qualitiesFor(format: AudioFormat): { value: string; label: string }[] {
 }
 
 /** Chọn định dạng, chất lượng, tùy chọn chỉ giữ lời thoại — rồi xuất file. */
-export default function ExportPanel({ start, end, disabled, onExport }: Props) {
+export default function ExportPanel({ start, end, disabled, onExport, onRestart }: Props) {
   const [format, setFormat] = useState<AudioFormat>("mp3");
   const [quality, setQuality] = useState("192");
   const [voiceOnly, setVoiceOnly] = useState(false);
@@ -90,13 +91,21 @@ export default function ExportPanel({ start, end, disabled, onExport }: Props) {
         <span>
           Đoạn: {fmtTime(start)} → {fmtTime(end)} ({fmtTime(end - start)})
         </span>
-        <button
-          className="btn accent big"
-          disabled={disabled || end - start < 1}
-          onClick={() => onExport(format, quality, voiceOnly)}
-        >
-          Trích xuất âm thanh
-        </button>
+        <div className="export-actions">
+          {onRestart && (
+            <button type="button" className="btn ghost" onClick={onRestart}>
+              ← Chọn lại nguồn
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn accent big"
+            disabled={disabled || end - start < 1}
+            onClick={() => onExport(format, quality, voiceOnly)}
+          >
+            Trích xuất âm thanh
+          </button>
+        </div>
       </div>
     </section>
   );

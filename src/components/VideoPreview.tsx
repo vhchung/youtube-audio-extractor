@@ -188,8 +188,8 @@ export default function VideoPreview({ meta, streamUrl, onPlayerReady, onNewVide
         <div className="preview-head">
           <h2 title={meta.title}>{meta.title}</h2>
           {onNewVideo && (
-            <button className="btn ghost small" onClick={onNewVideo}>
-              {isLocal ? "📂 Đổi nguồn khác" : "🎬 Đổi video"}
+            <button type="button" className="btn ghost small" onClick={onNewVideo}>
+              ← Chọn lại nguồn
             </button>
           )}
         </div>
