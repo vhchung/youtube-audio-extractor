@@ -1,6 +1,7 @@
 /** Wrapper gọi Tauri IPC, có fallback khi chạy trong trình duyệt thường. */
 
 import type { ServerStatusResult } from "../types";
+import { ALL_MEDIA_EXTENSIONS, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from "./localMedia";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -37,4 +38,42 @@ export async function saveAudioFile(srcPath: string, suggestedName: string): Pro
 export async function revealPath(path: string): Promise<void> {
   if (!isTauri) return;
   await invoke<void>("reveal_path", { path });
+}
+
+/** Mở hộp thoại chọn file video/audio cục bộ trong Tauri; trả về đường dẫn hoặc null nếu hủy. */
+export async function pickLocalMediaFile(): Promise<string | null> {
+  if (!isTauri) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    title: "Chọn file Video hoặc Audio",
+    multiple: false,
+    filters: [
+      { name: "Video & Audio", extensions: [...ALL_MEDIA_EXTENSIONS] },
+      { name: "Video", extensions: [...VIDEO_EXTENSIONS] },
+      { name: "Audio", extensions: [...AUDIO_EXTENSIONS] },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Lắng nghe sự kiện kéo-thả file từ hệ điều hành vào cửa sổ Tauri. */
+export async function listenNativeFileDrop(handlers: {
+  onHover?: (dragging: boolean) => void;
+  onDrop: (paths: string[]) => void;
+}): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === "enter") {
+      handlers.onHover?.(true);
+    } else if (payload.type === "leave") {
+      handlers.onHover?.(false);
+    } else if (payload.type === "drop") {
+      handlers.onHover?.(false);
+      if (payload.paths.length > 0) {
+        handlers.onDrop(payload.paths);
+      }
+    }
+  });
 }

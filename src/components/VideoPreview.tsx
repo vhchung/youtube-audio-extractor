@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { fmtBytes } from "../lib/localMedia";
 import type { PlayerControls } from "../lib/ytplayer";
 import { createPlayer } from "../lib/ytplayer";
 import { fmtTime } from "../lib/time";
@@ -6,26 +7,62 @@ import type { VideoMeta } from "../types";
 
 interface Props {
   meta: VideoMeta;
+  streamUrl?: string;
   onPlayerReady: (controls: PlayerControls | null) => void;
   onNewVideo?: () => void;
 }
 
-/** YouTube embed player + thông tin video + nút đánh dấu mốc thời gian. */
-export default function VideoPreview({ meta, onPlayerReady, onNewVideo }: Props) {
+/** YouTube embed player hoặc trình phát Video/Audio cục bộ + nút đánh dấu mốc thời gian. */
+export default function VideoPreview({ meta, streamUrl, onPlayerReady, onNewVideo }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
   const controlsRef = useRef<PlayerControls | null>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [embedFailed, setEmbedFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const isLocal = meta.source_type === "local";
+  const isLocalAudio = isLocal && meta.media_kind === "audio";
+
   useEffect(() => {
-    let cancelled = false;
-    let controls: PlayerControls | null = null;
     setEmbedFailed(false);
-    setLoading(true);
     setCurrent(0);
     setPlaying(false);
+
+    if (isLocal) {
+      setLoading(false);
+      const el = mediaRef.current;
+      if (!el) {
+        controlsRef.current = null;
+        onPlayerReady(null);
+        return;
+      }
+      const localControls: PlayerControls = {
+        play: () => {
+          void el.play().catch(() => {});
+        },
+        pause: () => el.pause(),
+        seek: (seconds: number) => {
+          el.currentTime = seconds;
+          setCurrent(seconds);
+        },
+        currentTime: () => el.currentTime || 0,
+        destroy: () => {
+          el.pause();
+        },
+      };
+      controlsRef.current = localControls;
+      onPlayerReady(localControls);
+      return () => {
+        onPlayerReady(null);
+        controlsRef.current = null;
+      };
+    }
+
+    let cancelled = false;
+    let controls: PlayerControls | null = null;
+    setLoading(true);
 
     const mount = holderRef.current?.querySelector("div");
     if (!mount) return;
@@ -66,7 +103,7 @@ export default function VideoPreview({ meta, onPlayerReady, onNewVideo }: Props)
       controlsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meta.id]);
+  }, [meta.id, isLocal, streamUrl]);
 
   const markTime = (kind: "start" | "end") => {
     const c = controlsRef.current;
@@ -76,10 +113,63 @@ export default function VideoPreview({ meta, onPlayerReady, onNewVideo }: Props)
     window.dispatchEvent(ev);
   };
 
+  const sizeLabel = fmtBytes(meta.size_bytes);
+
   return (
     <section className="preview">
       <div className="preview-media">
-        {embedFailed ? (
+        {isLocal ? (
+          embedFailed ? (
+            <div className="local-preview-fallback">
+              <p>
+                Trình phát của cửa sổ không giải mã trực tiếp được codec của file này — bạn vẫn có
+                thể nhập khoảng thời gian và trích xuất bình thường bằng ffmpeg.
+              </p>
+            </div>
+          ) : isLocalAudio ? (
+            <div className="audio-player-box">
+              <div className="audio-badge" aria-hidden="true">
+                🎵
+              </div>
+              <div className="audio-player-main">
+                <div className="audio-file-meta">
+                  <span>{meta.filename || meta.title}</span>
+                  {sizeLabel && <span className="chip">{sizeLabel}</span>}
+                </div>
+                <audio
+                  ref={(el) => {
+                    mediaRef.current = el;
+                  }}
+                  controls
+                  preload="metadata"
+                  src={streamUrl}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => setPlaying(false)}
+                  onEnded={() => setPlaying(false)}
+                  onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+                  onError={() => setEmbedFailed(true)}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="player-box">
+              <video
+                ref={(el) => {
+                  mediaRef.current = el;
+                }}
+                className="local-video-el"
+                controls
+                preload="metadata"
+                src={streamUrl}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+                onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+                onError={() => setEmbedFailed(true)}
+              />
+            </div>
+          )
+        ) : embedFailed ? (
           <div className="embed-fallback">
             <img src={meta.thumbnail} alt={meta.title} />
             <p>Video không cho phép nhúng preview — vẫn trích xuất được bình thường.</p>
@@ -99,12 +189,13 @@ export default function VideoPreview({ meta, onPlayerReady, onNewVideo }: Props)
           <h2 title={meta.title}>{meta.title}</h2>
           {onNewVideo && (
             <button className="btn ghost small" onClick={onNewVideo}>
-              🎬 Đổi video
+              {isLocal ? "📂 Đổi nguồn khác" : "🎬 Đổi video"}
             </button>
           )}
         </div>
         <p className="sub">
           {meta.uploader && <span>{meta.uploader} · </span>}
+          {isLocal && !isLocalAudio && sizeLabel && <span>{sizeLabel} · </span>}
           <span>Thời lượng: {meta.duration ? fmtTime(meta.duration) : "không rõ"}</span>
         </p>
         {!embedFailed && (

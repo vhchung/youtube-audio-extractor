@@ -40,12 +40,42 @@ export class ServerClient {
     return resp.json();
   }
 
+  async probeLocal(path: string): Promise<VideoMeta> {
+    const resp = await fetch(`${this.base}/api/local/probe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    if (!resp.ok) await parseError(resp);
+    return resp.json();
+  }
+
+  async uploadLocal(file: File): Promise<VideoMeta> {
+    const resp = await fetch(
+      `${this.base}/api/local/upload?filename=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file,
+      },
+    );
+    if (!resp.ok) await parseError(resp);
+    return resp.json();
+  }
+
+  resolveStreamUrl(streamPath?: string): string {
+    if (!streamPath) return "";
+    if (/^https?:\/\//i.test(streamPath)) return streamPath;
+    return `${this.base}${streamPath}`;
+  }
+
   async extract(opts: ExtractOptions): Promise<string> {
     const resp = await fetch(`${this.base}/api/extract`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: opts.url,
+        local_id: opts.localId,
         start: opts.start,
         end: opts.end,
         format: opts.format,

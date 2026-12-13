@@ -7,6 +7,7 @@ interface Props {
 
 const STAGE_LABEL: Record<string, string> = {
   downloading: "Đang tải đoạn đã chọn",
+  preparing: "Đang cắt đoạn âm thanh chuẩn bị xử lý",
   separating: "Đang tách lời thoại khỏi nhạc nền (Demucs)",
   converting: "Đang chuyển đổi định dạng",
 };

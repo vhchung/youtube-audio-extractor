@@ -1,8 +1,9 @@
 # YouTube Audio Extract (Tauri 2.0)
 
-Ứng dụng desktop trích xuất âm thanh từ YouTube:
+Ứng dụng desktop trích xuất âm thanh từ YouTube và file Video/Audio cục bộ:
 
 - 📋 Dán URL YouTube → tự load **preview video** (YouTube IFrame Player) + metadata (tiêu đề, kênh, thời lượng)
+- 📁 Hoặc **chọn / kéo-thả file cục bộ** từ máy tính: hỗ trợ Video (`MP4`, `MKV`, `MOV`, `AVI`, `WebM`...) và Audio (`MP3`, `WAV`, `M4A`, `FLAC`, `OGG`...) — phát preview trực tiếp qua HTML5 player
 - 🎚️ Chọn đoạn bằng **dual-slider** hoặc **nhập tay** thời điểm bắt đầu/kết thúc (`mm:ss` / `h:mm:ss`); có nút đánh dấu mốc từ vị trí player đang phát
 - 🗣️ Tùy chọn **"Chỉ trích xuất lời thoại"** — loại bỏ nhạc nền, chỉ giữ giọng nói ([Demucs](https://github.com/adefossez/demucs) `htdemucs`)
 - 🎵 Xuất **MP3 / AAC / WAV** với các mức chất lượng (bitrate / sample rate)

@@ -1,3 +1,6 @@
+export type SourceType = "youtube" | "local";
+export type MediaKind = "video" | "audio";
+
 export interface VideoMeta {
   id: string;
   title: string;
@@ -5,12 +8,18 @@ export interface VideoMeta {
   thumbnail: string;
   uploader: string;
   is_live: boolean;
+  source_type?: SourceType;
+  media_kind?: MediaKind;
+  filename?: string;
+  size_bytes?: number;
+  stream_url?: string;
 }
 
 export type AudioFormat = "wav" | "mp3" | "aac";
 
 export interface ExtractOptions {
-  url: string;
+  url?: string;
+  localId?: string;
   start: number;
   end: number;
   format: AudioFormat;
@@ -20,7 +29,7 @@ export interface ExtractOptions {
 }
 
 export type JobStatus = "queued" | "running" | "done" | "error" | "cancelled";
-export type JobStage = "downloading" | "separating" | "converting" | "";
+export type JobStage = "downloading" | "preparing" | "separating" | "converting" | "";
 
 export interface JobState {
   id: string;

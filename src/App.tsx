@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ExportPanel from "./components/ExportPanel";
 import JobProgress from "./components/JobProgress";
+import LocalFilePicker from "./components/LocalFilePicker";
 import RangeSlider from "./components/RangeSlider";
 import UrlInput from "./components/UrlInput";
 import VideoPreview from "./components/VideoPreview";
@@ -22,6 +23,7 @@ export default function App() {
   const [url, setUrl] = useState("");
   const [meta, setMeta] = useState<VideoMeta | null>(null);
   const [metaError, setMetaError] = useState<string>("");
+  const [loadingText, setLoadingText] = useState<string>("Đang lấy thông tin nguồn media...");
 
   const [start, setStart] = useState(0);
   const [end, setEnd] = useState(0);
@@ -106,10 +108,20 @@ export default function App() {
   }, [meta, start, end]);
 
   // -- Actions -----------------------------------------------------------------
+  const applyLoadedMeta = useCallback((data: VideoMeta, sourceUrl = "") => {
+    setMeta(data);
+    setUrl(sourceUrl);
+    const duration = data.duration ?? 60;
+    setStart(0);
+    setEnd(duration);
+    setPhase("ready");
+  }, []);
+
   const loadMetadata = useCallback(
     async (targetUrl: string) => {
       if (!client) return;
       setPhase("loading-meta");
+      setLoadingText("Đang lấy thông tin video (yt-dlp)...");
       setMetaError("");
       setMeta(null);
       setJob(null);
@@ -117,18 +129,55 @@ export default function App() {
       setSavedPath(null);
       try {
         const data = await client.metadata(targetUrl);
-        setMeta(data);
-        setUrl(targetUrl);
-        const duration = data.duration ?? 60;
-        setStart(0);
-        setEnd(duration);
-        setPhase("ready");
+        applyLoadedMeta(data, targetUrl);
       } catch (err) {
         setMetaError(err instanceof Error ? err.message : String(err));
         setPhase("input");
       }
     },
-    [client],
+    [applyLoadedMeta, client],
+  );
+
+  const loadLocalPath = useCallback(
+    async (path: string) => {
+      if (!client) return;
+      setPhase("loading-meta");
+      setLoadingText("Đang đọc thông tin file cục bộ (ffmpeg)...");
+      setMetaError("");
+      setMeta(null);
+      setJob(null);
+      setJobError("");
+      setSavedPath(null);
+      try {
+        const data = await client.probeLocal(path);
+        applyLoadedMeta(data);
+      } catch (err) {
+        setMetaError(err instanceof Error ? err.message : String(err));
+        setPhase("input");
+      }
+    },
+    [applyLoadedMeta, client],
+  );
+
+  const loadLocalBrowserFile = useCallback(
+    async (file: File) => {
+      if (!client) return;
+      setPhase("loading-meta");
+      setLoadingText("Đang tải file lên sidecar để phân tích...");
+      setMetaError("");
+      setMeta(null);
+      setJob(null);
+      setJobError("");
+      setSavedPath(null);
+      try {
+        const data = await client.uploadLocal(file);
+        applyLoadedMeta(data);
+      } catch (err) {
+        setMetaError(err instanceof Error ? err.message : String(err));
+        setPhase("input");
+      }
+    },
+    [applyLoadedMeta, client],
   );
 
   const startExport = async (format: AudioFormat, quality: string, voiceOnly: boolean) => {
@@ -137,7 +186,8 @@ export default function App() {
     setSavedPath(null);
     try {
       const jobId = await client.extract({
-        url,
+        url: meta.source_type === "local" ? undefined : url,
+        localId: meta.source_type === "local" ? meta.id : undefined,
         start,
         end,
         format,
@@ -224,13 +274,21 @@ export default function App() {
     body = (
       <div className="center-box">
         <img src={appLogo} alt="YouTube Audio Extract Logo" className="hero-logo" />
-        <h1 className="hero-title">Trích xuất âm thanh từ YouTube</h1>
+        <h1 className="hero-title">Trích xuất âm thanh từ YouTube & File cục bộ</h1>
         <p className="hero-sub">
-          Dán liên kết video, chọn đoạn mong muốn và tải về dưới dạng MP3 / AAC / WAV —
-          có thể loại bỏ nhạc nền để chỉ giữ lời thoại.
+          Dán liên kết YouTube hoặc chọn file Video / Audio từ máy tính, cắt đoạn mong muốn và xuất
+          ra MP3 / AAC / WAV — có thể loại bỏ nhạc nền để chỉ giữ lời thoại.
         </p>
         <UrlInput disabled={phase === "loading-meta"} onSubmit={loadMetadata} initialValue={url} />
-        {phase === "loading-meta" && <p className="muted">Đang lấy thông tin video (yt-dlp)...</p>}
+        <div className="source-divider">
+          <span>hoặc</span>
+        </div>
+        <LocalFilePicker
+          disabled={phase === "loading-meta"}
+          onSelectLocalPath={loadLocalPath}
+          onSelectBrowserFile={loadLocalBrowserFile}
+        />
+        {phase === "loading-meta" && <p className="muted">{loadingText}</p>}
         {metaError && <p className="field-error">{metaError}</p>}
       </div>
     );
@@ -239,6 +297,7 @@ export default function App() {
       <>
         <VideoPreview
           meta={meta}
+          streamUrl={client?.resolveStreamUrl(meta.stream_url)}
           onPlayerReady={(controls) => {
             playerRef.current = controls;
           }}
@@ -294,7 +353,7 @@ export default function App() {
                 ↺ Trích xuất đoạn khác
               </button>
               <button className="btn ghost" onClick={resetToInput}>
-                🎬 Chọn video khác
+                📂 Chọn nguồn khác
               </button>
             </div>
             {savedPath && <p className="muted">Đã lưu tới: {savedPath}</p>}

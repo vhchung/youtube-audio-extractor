@@ -15,6 +15,8 @@ from pathlib import Path
 from . import media, voice, yt
 from .common import (
     BITRATE_QUALITIES,
+    LOCAL_DIRECT_STAGE_WEIGHTS,
+    LOCAL_VOICE_STAGE_WEIGHTS,
     STAGE_WEIGHTS,
     VALID_FORMATS,
     WAV_SAMPLE_RATES,
@@ -51,6 +53,8 @@ class Job:
     quality: str
     voice_only: bool
     title: str
+    source_type: str = "youtube"  # youtube | local
+    local_path: Path | None = None
     status: str = "queued"  # queued | running | done | error | cancelled
     stage: str = ""
     stage_frac: float = 0.0
@@ -67,7 +71,11 @@ class Job:
     def progress(self) -> float:
         if self.status == "done":
             return 1.0
-        lo, hi = STAGE_WEIGHTS.get(self.stage, (0.0, 0.0))
+        if self.source_type == "local":
+            weights = LOCAL_VOICE_STAGE_WEIGHTS if self.voice_only else LOCAL_DIRECT_STAGE_WEIGHTS
+        else:
+            weights = STAGE_WEIGHTS
+        lo, hi = weights.get(self.stage, (0.0, 0.0))
         return lo + (hi - lo) * self.stage_frac
 
     def snapshot(self) -> dict:
@@ -96,7 +104,9 @@ class JobManager:
     def create(
         self,
         *,
-        url: str,
+        url: str = "",
+        local_path: Path | None = None,
+        source_type: str = "youtube",
         start: float,
         end: float,
         fmt: str,
@@ -113,10 +123,14 @@ class JobManager:
             raise ValueError("Thời điểm kết thúc phải sau thời điểm bắt đầu")
         if end - start < 1:
             raise ValueError("Đoạn trích xuất phải dài ít nhất 1 giây")
+        if source_type == "local" and (local_path is None or not local_path.is_file()):
+            raise ValueError("Không tìm thấy file nguồn cục bộ")
 
         job = Job(
             id=uuid.uuid4().hex[:12],
             url=url,
+            local_path=local_path,
+            source_type=source_type,
             start=start,
             end=end,
             format=fmt,
@@ -179,61 +193,117 @@ class JobManager:
         try:
             work.mkdir(parents=True, exist_ok=True)
 
-            # 1) Tải đúng đoạn
-            self._set_stage(job, "downloading", "Đang tải đoạn đã chọn...")
-            src = yt.download_section(
-                job.url,
-                job.start,
-                job.end,
-                work,
-                on_progress=lambda frac: self._set_frac(job, frac),
-                should_cancel=lambda: job.cancel_requested,
-            )
-
-            # 2) Tách lời thoại (optional)
-            current = src
-            if job.voice_only:
-                if job.cancel_requested:
-                    raise JobCancelled()
-                # demucs không đọc được mọi container (webm/opus...) và cần
-                # ffmpeg trên PATH để fallback — chuyển sang wav trước.
-                self._set_stage(job, "separating", "Đang chuẩn bị audio cho Demucs...")
-                demucs_in = work / "for_demucs.wav"
-                media.convert(
-                    src,
-                    demucs_in,
-                    "wav",
-                    "44100",
-                    register_proc=lambda p: self._register_proc(job, p),
-                    should_cancel=lambda: job.cancel_requested,
-                )
-                self._set_stage(job, "separating", "Đang tách lời thoại khỏi nhạc nền...")
-                current = voice.separate_vocals(
-                    demucs_in,
-                    work / "stems",
-                    clip_seconds=job.end - job.start,
-                    register_proc=lambda p: self._register_proc(job, p),
-                    should_cancel=lambda: job.cancel_requested,
-                    on_progress=lambda frac: self._set_frac(job, frac),
-                    on_detail=lambda text: self._set_stage(job, "separating", text),
-                )
-
-            # 3) Chuyển định dạng
-            if job.cancel_requested:
-                raise JobCancelled()
             ext = "wav" if job.format == "wav" else job.format
             out_name = (
                 f"{_safe_name(job.title)}__{_fmt_range(job.start)}-{_fmt_range(job.end)}.{ext}"
             )
-            self._set_stage(job, "converting", "Đang chuyển đổi định dạng...")
-            out = media.convert(
-                current,
-                work / out_name,
-                job.format,
-                job.quality,
-                register_proc=lambda p: self._register_proc(job, p),
-                should_cancel=lambda: job.cancel_requested,
-            )
+
+            if job.source_type == "local":
+                assert job.local_path is not None
+                if job.voice_only:
+                    if job.cancel_requested:
+                        raise JobCancelled()
+                    self._set_stage(job, "preparing", "Đang cắt đoạn âm thanh để tách lời thoại...")
+                    demucs_in = work / "for_demucs.wav"
+                    media.convert(
+                        job.local_path,
+                        demucs_in,
+                        "wav",
+                        "44100",
+                        start=job.start,
+                        end=job.end,
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                        on_progress=lambda frac: self._set_frac(job, frac),
+                    )
+                    self._set_stage(job, "separating", "Đang tách lời thoại khỏi nhạc nền...")
+                    current = voice.separate_vocals(
+                        demucs_in,
+                        work / "stems",
+                        clip_seconds=job.end - job.start,
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                        on_progress=lambda frac: self._set_frac(job, frac),
+                        on_detail=lambda text: self._set_stage(job, "separating", text),
+                    )
+                    if job.cancel_requested:
+                        raise JobCancelled()
+                    self._set_stage(job, "converting", "Đang chuyển đổi định dạng...")
+                    out = media.convert(
+                        current,
+                        work / out_name,
+                        job.format,
+                        job.quality,
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                    )
+                else:
+                    if job.cancel_requested:
+                        raise JobCancelled()
+                    self._set_stage(job, "converting", "Đang cắt và chuyển đổi định dạng...")
+                    out = media.convert(
+                        job.local_path,
+                        work / out_name,
+                        job.format,
+                        job.quality,
+                        start=job.start,
+                        end=job.end,
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                        on_progress=lambda frac: self._set_frac(job, frac),
+                    )
+            else:
+                # 1) Tải đúng đoạn
+                self._set_stage(job, "downloading", "Đang tải đoạn đã chọn...")
+                src = yt.download_section(
+                    job.url,
+                    job.start,
+                    job.end,
+                    work,
+                    on_progress=lambda frac: self._set_frac(job, frac),
+                    should_cancel=lambda: job.cancel_requested,
+                )
+
+                # 2) Tách lời thoại (optional)
+                current = src
+                if job.voice_only:
+                    if job.cancel_requested:
+                        raise JobCancelled()
+                    # demucs không đọc được mọi container (webm/opus...) và cần
+                    # ffmpeg trên PATH để fallback — chuyển sang wav trước.
+                    self._set_stage(job, "separating", "Đang chuẩn bị audio cho Demucs...")
+                    demucs_in = work / "for_demucs.wav"
+                    media.convert(
+                        src,
+                        demucs_in,
+                        "wav",
+                        "44100",
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                    )
+                    self._set_stage(job, "separating", "Đang tách lời thoại khỏi nhạc nền...")
+                    current = voice.separate_vocals(
+                        demucs_in,
+                        work / "stems",
+                        clip_seconds=job.end - job.start,
+                        register_proc=lambda p: self._register_proc(job, p),
+                        should_cancel=lambda: job.cancel_requested,
+                        on_progress=lambda frac: self._set_frac(job, frac),
+                        on_detail=lambda text: self._set_stage(job, "separating", text),
+                    )
+
+                # 3) Chuyển định dạng
+                if job.cancel_requested:
+                    raise JobCancelled()
+                self._set_stage(job, "converting", "Đang chuyển đổi định dạng...")
+                out = media.convert(
+                    current,
+                    work / out_name,
+                    job.format,
+                    job.quality,
+                    register_proc=lambda p: self._register_proc(job, p),
+                    should_cancel=lambda: job.cancel_requested,
+                )
 
             with job.lock:
                 job.output_path = str(out)
