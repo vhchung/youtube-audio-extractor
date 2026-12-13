@@ -294,13 +294,22 @@ fn run_sidecar(app: &AppHandle, shared: &Arc<Shared>) -> Result<(), String> {
     Ok(())
 }
 
-/// Chạy `uv sync` nếu venv chưa có (lần đầu / bản mới).
+/// Chạy `uv sync` nếu venv chưa có hoặc `uv.lock` đã thay đổi (lần đầu / bản cập nhật mới).
 fn sync_if_needed(workspace: &Path) -> Result<(), String> {
     let venv = workspace.join(".venv");
-    if venv.is_dir() {
-        return Ok(());
+    let lock_file = workspace.join("uv.lock");
+    let stamp_file = venv.join(".ytae-uv-lock");
+    let lock_bytes = std::fs::read(&lock_file).unwrap_or_default();
+
+    if venv.is_dir() && !lock_bytes.is_empty() {
+        if let Ok(stamped) = std::fs::read(&stamp_file) {
+            if stamped == lock_bytes {
+                return Ok(());
+            }
+        }
     }
-    log::info!("venv chưa có — chạy uv sync (lần đầu có thể mất vài phút)...");
+
+    log::info!("Đồng bộ môi trường Python (uv sync)...");
     let uv = find_uv();
     let mut cmd = Command::new(uv);
     cmd.args(["sync"]).current_dir(workspace).stdin(Stdio::null());
@@ -309,6 +318,9 @@ fn sync_if_needed(workspace: &Path) -> Result<(), String> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!("uv sync lỗi: {}", tail(&stderr, 500)));
+    }
+    if !lock_bytes.is_empty() && venv.is_dir() {
+        let _ = std::fs::write(&stamp_file, &lock_bytes);
     }
     Ok(())
 }

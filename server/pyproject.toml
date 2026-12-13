@@ -10,6 +10,7 @@ dependencies = [
     "demucs>=4.0.1",
     "imageio-ffmpeg>=0.5",
     "numpy>=1.26,<2", # torch 2.2.x không tương thích numpy 2.x
+    "deepfilternet-slim>=0.1.0",
 ]
 
 [tool.uv]

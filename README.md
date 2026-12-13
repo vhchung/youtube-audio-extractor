@@ -5,7 +5,7 @@
 - 📋 Dán URL YouTube → tự load **preview video** (YouTube IFrame Player) + metadata (tiêu đề, kênh, thời lượng)
 - 📁 Hoặc **chọn / kéo-thả file cục bộ** từ máy tính: hỗ trợ Video (`MP4`, `MKV`, `MOV`, `AVI`, `WebM`...) và Audio (`MP3`, `WAV`, `M4A`, `FLAC`, `OGG`...) — phát preview trực tiếp qua HTML5 player
 - 🎚️ Chọn đoạn bằng **dual-slider** hoặc **nhập tay** thời điểm bắt đầu/kết thúc (`mm:ss` / `h:mm:ss`); có nút đánh dấu mốc từ vị trí player đang phát
-- 🗣️ Tùy chọn **"Chỉ trích xuất lời thoại"** — loại bỏ nhạc nền, chỉ giữ giọng nói ([Demucs](https://github.com/adefossez/demucs) `htdemucs`)
+- 🗣️ Tùy chọn **"Chỉ trích xuất lời thoại"** — loại bỏ sạch nhạc nền (kể cả nhạc giao hưởng phim) và tiếng ồn hiện trường bằng pipeline 2 tầng: [Demucs](https://github.com/adefossez/demucs) `htdemucs` + [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet) 48kHz
 - 🎵 Xuất **MP3 / AAC / WAV** với các mức chất lượng (bitrate / sample rate)
 - 💾 Lưu file qua native save dialog; xem tiến trình theo từng giai đoạn; hủy job giữa chừng
 

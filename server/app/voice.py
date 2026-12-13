@@ -1,7 +1,10 @@
-"""Tách lời thoại khỏi nhạc nền bằng Demucs (htdemucs, two-stems=vocals).
+"""Tách lời thoại khỏi nhạc nền & tạp âm bằng pipeline 2 tầng:
+1) Demucs (htdemucs, two-stems=vocals) tách lớp nhạc cụ chính.
+2) DeepFilterNet3 (48kHz full-band) + LSNR Speech Gate khử triệt để nhạc giao hưởng
+   còn sót, tiếng động hiện trường (SFX) và làm câm các khoảng nghỉ không có lời thoại.
 
-Chạy demucs như subprocess để có thể kill khi người dùng hủy, và tránh nạp
-PyTorch trong process của server (tiết kiệm RAM, khởi động nhanh hơn).
+Cả hai bước đều chạy qua subprocess để có thể kill ngay khi người dùng hủy, và tránh
+giữ PyTorch / native runtime trong RAM của server chính.
 """
 
 from __future__ import annotations
@@ -14,7 +17,9 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from . import media
 from .common import CREATE_NO_WINDOW, JobCancelled, MediaError
+from .speech_denoise import TARGET_SR, dfn_available
 
 log = logging.getLogger("ytaudio.voice")
 
@@ -94,7 +99,7 @@ def separate_vocals(
         last_note = 0.0
         while proc.poll() is None:
             elapsed = time.monotonic() - start
-            frac = min(elapsed / expected, 0.92)
+            frac = min(elapsed / expected, 0.80)
             if on_progress:
                 on_progress(frac)
             # Lần đầu chạy, demucs tải model htdemucs (~80MB) — phản ánh qua detail
@@ -123,4 +128,55 @@ def separate_vocals(
     vocals = out_dir / "htdemucs" / input_path.stem / "vocals.wav"
     if not vocals.is_file():
         raise MediaError(f"Không tìm thấy kết quả tách giọng: {vocals}")
-    return vocals
+
+    if not dfn_available():
+        log.warning("deepfilternet-slim chưa được cài đặt — trả về trực tiếp stem vocals của Demucs")
+        return vocals
+
+    # Tầng 2: Khử sạch nhạc nền giao hưởng còn sót, tiếng động phim (SFX) và khoảng nghỉ
+    if should_cancel and should_cancel():
+        raise JobCancelled()
+    if on_detail:
+        on_detail("Đang khử nhạc nền còn sót & tiếng ồn môi trường (DeepFilterNet3)...")
+    if on_progress:
+        on_progress(0.84)
+
+    vocals_48k = out_dir / "vocals_48k.wav"
+    media.convert(
+        vocals,
+        vocals_48k,
+        "wav",
+        str(TARGET_SR),
+        register_proc=register_proc,
+        should_cancel=should_cancel,
+    )
+
+    if on_progress:
+        on_progress(0.90)
+
+    clean_48k = out_dir / "dialogue_clean_48k.wav"
+    server_root = Path(__file__).resolve().parent.parent
+    dfn_proc = subprocess.Popen(
+        [sys.executable, "-m", "app.speech_denoise", str(vocals_48k), str(clean_48k)],
+        cwd=str(server_root),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=CREATE_NO_WINDOW,
+    )
+    if register_proc:
+        register_proc(dfn_proc)
+    dfn_out, _ = dfn_proc.communicate()
+
+    if should_cancel and should_cancel():
+        raise JobCancelled()
+    if dfn_proc.returncode != 0 or not clean_48k.is_file():
+        tail = (dfn_out or "").strip()[-400:]
+        raise MediaError(f"Lọc tạp âm lời thoại thất bại (code {dfn_proc.returncode}): {tail}")
+
+    vocals_48k.unlink(missing_ok=True)
+    if on_progress:
+        on_progress(1.0)
+    return clean_48k

@@ -80,8 +80,8 @@ export default function ExportPanel({ start, end, disabled, onExport }: Props) {
         <span className="voice-text">
           <strong>Chỉ trích xuất lời thoại</strong>
           <small>
-            Loại bỏ nhạc nền, chỉ giữ lại giọng nói (Demucs). Xử lý lâu hơn — khoảng 1 giây
-            cho mỗi giây âm thanh.
+            Loại bỏ nhạc nền & tiếng ồn môi trường, chỉ giữ lại giọng nói (Demucs +
+            DeepFilterNet3). Xử lý lâu hơn — khoảng 1–2 giây cho mỗi giây âm thanh.
           </small>
         </span>
       </label>
