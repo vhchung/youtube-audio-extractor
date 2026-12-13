@@ -23,7 +23,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("ytaudio")
 
-app = FastAPI(title="YouTube Audio Extract sidecar", version="0.1.0")
+app = FastAPI(title="YouTube Audio Extract sidecar", version="1.0.2")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # chỉ bind 127.0.0.1, dùng nội bộ
